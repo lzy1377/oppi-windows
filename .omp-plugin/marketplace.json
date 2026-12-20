@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "oppi-windows",
+  "owner": { "name": "lzy1377" },
+  "metadata": { "description": "Oppi daily-driver tool upgrades for Pi and omp on Windows" },
+  "plugins": [
+    {
+      "name": "oppi-windows",
+      "description": "Long-output truncation, line-numbered edit diffs, image path prefixes, and argument aliases for Pi / omp on Windows",
+      "source": "./",
+      "category": "development",
+      "license": "MIT",
+      "homepage": "https://github.com/lzy1377/oppi-windows",
+      "repository": "https://github.com/lzy1377/oppi-windows",
+      "keywords": ["oppi", "pi", "omp", "windows", "extension"]
+    }
+  ]
+}

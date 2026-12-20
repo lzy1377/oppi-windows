@@ -1,0 +1,25 @@
+{
+  "name": "oppi-windows",
+  "version": "1.0.0",
+  "description": "Oppi daily-driver tool upgrades for Pi and omp (oh-my-pi) on Windows — long-output truncation, line-numbered edit diffs, image path prefixes, and argument aliases.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["pi-package", "omp", "oh-my-pi", "oppi", "extension", "windows"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzy1377/oppi-windows.git"
+  },
+  "homepage": "https://github.com/lzy1377/oppi-windows",
+  "bugs": "https://github.com/lzy1377/oppi-windows/issues",
+  "pi": {
+    "extensions": ["./pi/oppi.ts"]
+  },
+  "omp": {
+    "extensions": ["./omp/oppi.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "*",
+    "typebox": "*"
+  }
+}
