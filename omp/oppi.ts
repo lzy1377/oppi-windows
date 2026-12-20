@@ -8,7 +8,8 @@
  * proven daily upgrades on top of omp's native tools:
  *   1. read  — prefix image results with the file path (parallel reads stay clear)
  *   2. edit  — return the changed lines as a line-numbered diff instead of a bare success
- *   3. bash  — accept common cross-harness argument aliases (cmd, command, timeout_seconds)
+ *   3. bash  — accept common cross-harness argument aliases (cmd, command, timeout_seconds),
+ *              keep 1/3 head + 2/3 tail of long output with a full-log path + grep/sed hints,
  *              and surface a 300s default timeout note on timeout
  *   4. all   — explicit missing-argument errors
  *
@@ -16,8 +17,58 @@
  * prompt is overwritten — omp's own prompts, skills and rules stay intact.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const DEFAULT_TIMEOUT_S = 300;
+const MAX_OUTPUT_CHARS = 12_000;
+const OUTPUT_DIR = join(tmpdir(), "oppi-output");
+let runCounter = 0;
+
+function collapseCarriageReturns(text: string): string {
+	if (!text.includes("\r")) return text;
+	return text
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((line) => {
+			const parts = line.split("\r");
+			for (let i = parts.length - 1; i >= 0; i--) if (parts[i] !== "") return parts[i];
+			return "";
+		})
+		.join("\n");
+}
+
+const countLines = (text: string) =>
+	text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+
+function truncateMiddle(text: string, limit: number, fullPath?: string): string {
+	if (text.length <= limit) return text;
+	const headBudget = Math.floor(limit / 3);
+	const tailBudget = limit - headBudget;
+	let headEnd = text.lastIndexOf("\n", headBudget);
+	if (headEnd < headBudget / 2) headEnd = headBudget;
+	else headEnd += 1;
+	let tailStart = text.indexOf("\n", text.length - tailBudget);
+	if (tailStart === -1 || tailStart - (text.length - tailBudget) > tailBudget / 2) {
+		tailStart = text.length - tailBudget;
+	} else {
+		tailStart += 1;
+	}
+	const head = text.slice(0, headEnd);
+	const tail = text.slice(tailStart);
+	const firstOmitted = countLines(head) + (head.endsWith("\n") || head === "" ? 1 : 0);
+	const totalLines = countLines(text);
+	const lastOmitted =
+		totalLines - countLines(tail) + (tail.startsWith("\n") ? 0 : text[tailStart - 1] === "\n" ? 0 : 1);
+	const omittedChars = tailStart - headEnd;
+	const wherePath = fullPath ? fullPath.replace(/\\/g, "/") : undefined;
+	const where = wherePath
+		? ` Full output (${totalLines} lines): ${wherePath}. Search it with grep -n PATTERN '${wherePath}', or print a range with sed -n 'START,ENDp' '${wherePath}'.`
+		: "";
+	const marker = `${head.endsWith("\n") ? "" : "\n"}[... ${omittedChars} chars omitted (lines ${firstOmitted}-${Math.max(firstOmitted, lastOmitted)} of ${totalLines}).${where} ...]\n`;
+	return head + marker + tail;
+}
 
 function aliasArgs(params: any, map: Record<string, string>): any {
 	if (!params || typeof params !== "object" || Array.isArray(params)) return params;
@@ -107,14 +158,25 @@ export default function oppiOmp(pi: ExtensionAPI) {
 				};
 			}
 			const native = await ctx.invokeTool(p, { signal, onUpdate });
+			let fullPath: string | undefined;
 			const content = (native?.content || []).map((block: any) => {
-				if (block?.type === "text" && typeof block.text === "string" && /timed?\s*out|timeout/i.test(block.text)) {
-					return {
-						...block,
-						text: `${block.text}\n[oppi: default timeout ${DEFAULT_TIMEOUT_S}s — pass a larger timeout for long commands.]`,
-					};
+				if (block?.type !== "text" || typeof block.text !== "string") return block;
+				let text = collapseCarriageReturns(block.text);
+				// Oppi: keep 1/3 head + 2/3 tail of long output, spill the full log to disk.
+				if (text.length > MAX_OUTPUT_CHARS) {
+					try {
+						mkdirSync(OUTPUT_DIR, { recursive: true });
+						fullPath = join(OUTPUT_DIR, `run-${process.pid}-${++runCounter}.full.log`);
+						writeFileSync(fullPath, block.text);
+						text = truncateMiddle(text, MAX_OUTPUT_CHARS, fullPath);
+					} catch {
+						text = truncateMiddle(text, MAX_OUTPUT_CHARS);
+					}
 				}
-				return block;
+				if (/timed?\s*out|timeout/i.test(text)) {
+					text = `${text}\n[oppi: default timeout ${DEFAULT_TIMEOUT_S}s — pass a larger timeout for long commands.]`;
+				}
+				return { ...block, text };
 			});
 			return { ...native, content };
 		},

@@ -1,6 +1,6 @@
 {
   "name": "oppi-windows",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Oppi daily-driver tool upgrades for Pi and omp (oh-my-pi) on Windows — long-output truncation, line-numbered edit diffs, image path prefixes, and argument aliases.",
   "license": "MIT",
   "type": "module",
